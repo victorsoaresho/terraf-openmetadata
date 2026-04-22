@@ -1,0 +1,23 @@
+# Terraform state — NUNCA versionar (contém senhas em plaintext)
+*.tfstate
+*.tfstate.*
+*.tfstate.backup
+
+# Diretório do Terraform (binários de providers, plugins, cache)
+.terraform/
+.terraform.tfstate.lock.info
+
+# Arquivos com credenciais reais — versionar apenas o .example
+terraform.tfvars
+*.auto.tfvars
+
+# Crash logs
+crash.log
+crash.*.log
+
+# Plano salvo
+*.tfplan
+
+# macOS
+.DS_Store
+__MACOSX/

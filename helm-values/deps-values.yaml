@@ -1,0 +1,151 @@
+# deps-values.yaml
+# Este arquivo é consumido pelo Terraform via templatefile() —
+# as variáveis no formato $${variavel} são substituídas em tempo de apply.
+
+mysql:
+  image:
+    tag: "8.0.34" # Fixe em uma versão compatível
+
+  replicaCount: 1
+
+  auth:
+    rootPassword: "${mysql_root_password}"
+    username: "${mysql_username}"
+    password: "${mysql_password}"
+    database: "${mysql_database}"
+
+  primary:
+    persistence:
+      size: 10Gi
+
+    resources:
+      requests:
+        memory: "256Mi"
+        cpu: "250m"
+      limits:
+        memory: "512Mi"
+        cpu: "500m"
+
+elasticsearch:
+  replicas: 1
+  minimumMasterNodes: 1
+
+  esJavaOpts: "-Xmx512m -Xms512m"
+
+  resources:
+    requests:
+      memory: "512Mi"
+      cpu: "250m"
+    limits:
+      memory: "1Gi"
+      cpu: "1000m"
+
+  persistence:
+    enabled: true
+    size: 10Gi
+
+  # Desabilita a verificação de vm.max_map_count (necessário no Minikube)
+  sysctlInitContainer:
+    enabled: false
+
+airflow:
+  enabled: true
+
+  airflow:
+    image:
+      repository: openmetadata/ingestion
+      # Tag alinhada com a versão do chart — evita incompatibilidade
+      # entre o app e as dependências.
+      tag: ${airflow_image_tag}
+
+    users:
+      - username: ${airflow_admin_user}
+        password: ${airflow_admin_password}
+        role: Admin
+        email: admin@example.com
+        firstName: Admin
+        lastName: User
+
+    # CORREÇÃO CRÍTICA: usar CeleryExecutor em vez de KubernetesExecutor.
+    #
+    # O KubernetesExecutor cria um ConfigMap "openmetadata-pod-template"
+    # via hook pre-install. Quando uma instalação anterior falhava, esse
+    # ConfigMap ficava órfão no cluster e a próxima tentativa quebrava com:
+    #   Error: configmaps "openmetadata-pod-template" already exists
+    #
+    # O chart do Airflow só aceita CeleryExecutor, CeleryKubernetesExecutor
+    # ou KubernetesExecutor — LocalExecutor não é permitido pelo validador.
+    # CeleryExecutor não depende do pod-template ConfigMap e funciona bem
+    # em ambiente local (usa Redis + workers, ambos incluídos no chart).
+    executor: "CeleryExecutor"
+
+  # Banco de dados do Airflow (usa o MySQL acima).
+  # Valor literal — values files do Helm NÃO são templados, então
+  # {{ .Release.Name }} seria passado como string crua. O nome é
+  # injetado pelo Terraform a partir de var.release_name_deps.
+  externalDatabase:
+    type: mysql
+    host: "${release_name}-mysql"
+    port: 3306
+    database: airflow_db
+    user: ${mysql_username}
+    passwordSecret: mysql-secrets
+    passwordSecretKey: openmetadata-password
+
+  web:
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "250m"
+      limits:
+        memory: "1Gi"
+        cpu: "500m"
+
+  scheduler:
+    resources:
+      requests:
+        memory: "256Mi"
+        cpu: "100m"
+      limits:
+        memory: "512Mi"
+        cpu: "500m"
+
+  workers:
+    # CeleryExecutor exige pelo menos 1 worker ativo.
+    enabled: true
+    replicas: 1
+    
+    # 👇 ADICIONE ESTAS DUAS LINHAS 👇
+    logCleanup:
+      enabled: false
+      
+    resources:
+      requests:
+        memory: "512Mi"
+        cpu: "100m"
+      limits:
+        memory: "1Gi"
+        cpu: "500m"
+
+  logs:
+    persistence:
+      enabled: false
+
+# Redis é necessário como broker do CeleryExecutor.
+# O chart do Airflow já traz o subchart Redis — só garantimos que
+# está habilitado e com footprint adequado ao ambiente local.
+redis:
+  enabled: true
+  master:
+    resources:
+      requests:
+        memory: "128Mi"
+        cpu: "50m"
+      limits:
+        memory: "256Mi"
+        cpu: "200m"
+    persistence:
+      enabled: true
+      size: 2Gi
+  replica:
+    replicaCount: 0

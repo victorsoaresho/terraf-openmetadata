@@ -1,0 +1,52 @@
+# openmetadata-values.yaml
+# Consumido pelo Terraform via templatefile().
+
+replicaCount: 1
+
+image:
+  repository: openmetadata/server
+  pullPolicy: IfNotPresent
+
+openmetadata:
+  config:
+    database:
+      # Host injetado pelo Terraform — não depende mais do release name
+      # estar hardcoded nesse arquivo.
+      host: "${mysql_host}"
+      port: 3306
+      driverClass: "com.mysql.cj.jdbc.Driver"
+      dbScheme: "mysql"
+      dbUseSSL: false
+      databaseName: "${mysql_database}"
+      auth:
+        username: "${mysql_username}"
+        password: "${mysql_password}"
+
+    elasticsearch:
+      host: "${elasticsearch_host}"
+      port: 9200
+      scheme: "http"
+      connectionTimeoutSecs: 5
+      socketTimeoutSecs: 60
+      batchSize: 10
+
+    pipelineServiceClientConfig:
+      enabled: true
+      className: "org.openmetadata.service.clients.pipeline.airflow.AirflowRESTClient"
+      apiEndpoint: "http://${airflow_host}:8080"
+      metadataApiEndpoint: "http://${app_host}:8585/api"
+      auth:
+        username: "${airflow_admin_user}"
+        password: "${airflow_admin_password}"
+
+resources:
+  requests:
+    memory: "1Gi"
+    cpu: "500m"
+  limits:
+    memory: "2Gi"
+    cpu: "1500m"
+
+service:
+  type: ClusterIP
+  port: 8585
